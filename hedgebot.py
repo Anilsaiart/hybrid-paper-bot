@@ -105,7 +105,9 @@ def run_spread(df, bot, hybrid, start=None):
                 ch = pos['ch'] + sum(order_charges(p * lot, 'S' if q > 0 else 'B') for (q, _, _), p in zip(pos['legs'], p1))
                 sp = slip * len(pos['legs']) * 2 * lot
                 tr.append({'bot': bot['name'], 'entry': d0(pos['d0']), 'exit': d0(d), 'legs': legstr(pos['legs']),
-                           'spot_in': round(pos['S0']), 'spot_out': round(S), 'why': why, 'gross': round(pts * lot),
+                           'spot_in': round(pos['S0']), 'spot_out': round(S),
+                           'prem_in': round(pos['v0'], 1), 'prem_out': round(pos['v0'] + pts, 1),   # FIX: net premium in/out for the report
+                           'why': why, 'gross': round(pts * lot),
                            'charges': round(ch), 'slippage': round(sp), 'net': round(pts * lot - ch - sp)})
                 pos = None
         if pos is None and (i < len(df) - 1 or start is not None) and (start is None or d >= pd.Timestamp(start)):
@@ -118,7 +120,7 @@ def run_spread(df, bot, hybrid, start=None):
                 pos = {'d0': d, 'legs': legs, 'v0': v0, 'ref': max(abs(v0), 1), 'held': 0, 'ch': ch, 'S0': S,
                        'peak': -1e9, 'dir': {'UP': 1, 'DN': -1}.get(sig, 0), 'mtm': 0.0}
     openp = None if pos is None else {'bot': bot['name'], 'entry': d0(pos['d0']), 'legs': legstr(pos['legs']),
-                                      'spot_in': round(pos['S0']), 'mtm': round(pos['mtm'])}
+                                      'spot_in': round(pos['S0']), 'prem_in': round(pos['v0'], 1), 'mtm': round(pos['mtm'])}
     return pd.DataFrame(tr), openp
 
 def run_buy(df, bot, hybrid, start=None):

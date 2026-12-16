@@ -22,9 +22,42 @@ def send_telegram(text):
     token, chat = os.environ.get('TELEGRAM_BOT_TOKEN'), os.environ.get('TELEGRAM_CHAT_ID')
     if not token or not chat:
         print('[telegram not configured, printing only]'); return
-    for i in range(0, len(text), 3900):                          # Telegram limit 4096 chars
+    chunks, cur = [], ''                                         # FIX: split on line breaks (Telegram limit 4096)
+    for line in text.split('\n'):
+        if len(cur) + len(line) + 1 > 3900: chunks.append(cur); cur = ''
+        cur += line + '\n'
+    if cur.strip(): chunks.append(cur)
+    for c in chunks:
         requests.post(f'https://api.telegram.org/bot{token}/sendMessage',
-                      json={'chat_id': chat, 'text': text[i:i + 3900]}, timeout=30).raise_for_status()
+                      json={'chat_id': chat, 'text': c}, timeout=30).raise_for_status()
+
+
+# FIX (Anil 2026-12-16): full trade list with entry/exit time, price and reason.
+# Data is end-of-day, so entries and close-based exits are at the 3:30 PM close; option-buy Target/SL fills
+# are detected from the day's high/low, so their exact minute is unknown and is shown as "intraday".
+def reason(why):
+    if why == 'Target': return 'Target'
+    if why == 'SL': return 'SL'
+    if why == 'Trail50': return 'SL (trailed at +50% of target)'
+    if why == 'BE-trail': return 'SL (breakeven trail +5%)'
+    if why.startswith('Unc'): return 'Uncertainty (' + why[4:] + ' of target)'
+    if why == 'Time': return 'Time/Expiry exit'
+    return why
+
+def prem(v, kind, side='in', v_in=None):
+    """Premium per unit. Spreads: entry = net credit received / debit paid; exit = cost to close / value sold."""
+    if kind == 'buy': return f'Rs {v:,.1f}'
+    credit = (v_in if v_in is not None else v) < 0
+    if side == 'in': return f"credit {abs(v):,.1f}" if credit else f"debit {abs(v):,.1f}"
+    return f"bought back {abs(v):,.1f}" if credit else f"sold {abs(v):,.1f}"
+
+def trade_lines(x, kind, n):
+    intraday = kind == 'buy' and x.why in ('Target', 'SL', 'Trail50', 'BE-trail')
+    ex_t = f"{x.exit} intraday (hit on day's high/low)" if intraday else f'{x.exit} 3:30 PM close'
+    return [f"   #{n} {x.legs}",
+            f"      Entry: {x.entry} 3:30 PM close | {prem(x.prem_in, kind)} | spot {x.spot_in:,}",
+            f"      Exit:  {ex_t} | {prem(x.prem_out, kind, 'out', x.prem_in)} | spot {x.spot_out:,}",
+            f"      Reason: {reason(x.why)} | Net Rs {x.net:,} (charges Rs {x.charges:,})"]
 
 def main():
     load_dotenv()
@@ -43,16 +76,19 @@ def main():
         wins = int((t.net > 0).sum()) if len(t) else 0
         lines.append(f"▪️ {b['name']} [{'hybrid' if mode == 'hybrid_new' else 'original'} exits]")
         lines.append(f"   Closed {len(t)} (won {wins}) | Realised Rs {realised:,} | Capital Rs {capital + realised:,}")
-        today = t[t.exit == str(last)] if len(t) else t
-        for _, x in today.iterrows():
-            lines.append(f"   ✅ Exit today: {x.legs} | {x.why} | Net Rs {x.net:,}")
+        for n, (_, x) in enumerate(t.iterrows(), 1):
+            lines += trade_lines(x, b['kind'], n)
+            if x.exit == str(last): lines.append('      ✅ Closed today')
         if op:
             extra = f" | SL {op['stop']}" if 'stop' in op else ''
-            lines.append(f"   🔓 Open since {op['entry']}: {op['legs']}{extra} | MTM Rs {op['mtm']:,}")
+            entry_p = f"Rs {op['legs'].split('@ ')[-1]}" if b['kind'] == 'buy' else prem(op['prem_in'], 'spread')
+            lines.append(f"   🔓 OPEN: {op['legs']}")
+            lines.append(f"      Entry: {op['entry']} 3:30 PM close | {entry_p} | spot {op['spot_in']:,}{extra} | MTM Rs {op['mtm']:,}")
             if op['entry'] == str(last): lines.append('   🆕 New entry today')
         else:
             lines.append('   No open position')
     lines += ['', f'💰 Total realised Rs {total:,} | Open MTM Rs {total_open:,} | Combined Rs {total + total_open:,}',
+              'Times: entries and most exits at the 3:30 PM close (daily data); option-buy Target/SL hits are intraday from the day high/low.',
               'Prices are modelled from India VIX (paper only). Not investment advice.']
     msg = '\n'.join(lines); print(msg); send_telegram(msg)
 

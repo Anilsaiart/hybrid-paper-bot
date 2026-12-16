@@ -1,0 +1,19 @@
+{
+  "capital_per_bot": 50000,
+  "lots": 1,
+  "mode": "paper",
+  "broker": "shoonya",
+  "report": "telegram_daily_after_15:30_IST",
+  "exit_rules": {
+    "original": "per-bot target/SL/time exits as in backtest; buyers also trail SL to +5% once premium is +30%",
+    "hybrid_new": "original exits + lock SL at +50% of target once 50% reached + full exit on uncertainty after 50% (VIX +5% day, index move against trade >0.3x ATR14, condor swing >0.8x ATR14)"
+  },
+  "bots": {
+    "Theta Collector":       {"exit_mode": "original"},
+    "Nifty Trend Rider":     {"exit_mode": "hybrid_new"},
+    "BN Trend Rider":        {"exit_mode": "hybrid_new"},
+    "Nifty Breakout Hunter": {"exit_mode": "original"},
+    "Nifty Trend Pullback":  {"exit_mode": "original"},
+    "BN Breakout Hunter":    {"exit_mode": "hybrid_new"}
+  }
+}

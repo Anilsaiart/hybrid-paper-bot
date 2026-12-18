@@ -120,7 +120,8 @@ def run_spread(df, bot, hybrid, start=None):
                 pos = {'d0': d, 'legs': legs, 'v0': v0, 'ref': max(abs(v0), 1), 'held': 0, 'ch': ch, 'S0': S,
                        'peak': -1e9, 'dir': {'UP': 1, 'DN': -1}.get(sig, 0), 'mtm': 0.0}
     openp = None if pos is None else {'bot': bot['name'], 'entry': d0(pos['d0']), 'legs': legstr(pos['legs']),
-                                      'spot_in': round(pos['S0']), 'prem_in': round(pos['v0'], 1), 'mtm': round(pos['mtm'])}
+                                      'spot_in': round(pos['S0']), 'prem_in': round(pos['v0'], 1), 'mtm': round(pos['mtm']),
+                                      'entry_charges': round(pos['ch'])}   # FIX: entry-side Shoonya charges for the report
     return pd.DataFrame(tr), openp
 
 def run_buy(df, bot, hybrid, start=None):
@@ -164,7 +165,8 @@ def run_buy(df, bot, hybrid, start=None):
     openp = None if pos is None else {'bot': bot['name'], 'entry': d0(pos['d0']),
                                       'legs': f"BUY {pos['K']}{'CE' if pos['cp'] == 'C' else 'PE'} @ {pos['p0']:.1f}",
                                       'spot_in': round(pos['S0']), 'ltp': round(pos['last'], 1),
-                                      'stop': round(pos['stop'], 1), 'mtm': round(pos['mtm'])}
+                                      'stop': round(pos['stop'], 1), 'mtm': round(pos['mtm']),
+                                      'entry_charges': round(order_charges(pos['p0'] * lot, 'B'))}   # FIX: entry-side charges
     return pd.DataFrame(tr), openp
 
 d0 = lambda d: str(pd.Timestamp(d).date())
